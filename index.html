@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Obědy Kancelář</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+    <style>
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; 
+            background-color: #f0f2f5; margin: 0; padding: 0; color: #1c1e21; 
+        }
+        /* ZÁLOŽKY (TABS) */
+        .tabs {
+            display: flex; background: #fff; box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            position: sticky; top: 0; z-index: 100;
+        }
+        .tab-btn {
+            flex: 1; padding: 15px; text-align: center; font-weight: bold; color: #7f8c8d;
+            background: none; border: none; border-bottom: 3px solid transparent; cursor: pointer;
+            font-size: 16px;
+        }
+        .tab-btn.active { color: #3498db; border-bottom: 3px solid #3498db; }
+        
+        .container { 
+            max-width: 600px; margin: 20px auto; background: white; padding: 25px; 
+            border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); 
+        }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        h1 { text-align: center; color: #2c3e50; font-size: 24px; margin-top: 5px; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; font-weight: bold; margin-bottom: 8px; font-size: 14px; color: #4b4f56; }
+        input { 
+            width: 100%; padding: 12px 15px; font-size: 16px; 
+            border: 1px solid #ced4da; border-radius: 8px; box-sizing: border-box; 
+            background-color: #f8f9fa;
+        }
+        input:focus { outline: none; border-color: #3498db; background-color: #fff; }
+        .colleague { 
+            background: #fdfdfd; padding: 15px; border-radius: 8px; 
+            border: 1px solid #e4e6eb; margin-bottom: 12px; position: relative; 
+        }
+        button { 
+            background: #3498db; color: white; border: none; padding: 14px 20px; 
+            font-size: 16px; font-weight: bold; border-radius: 8px; cursor: pointer; width: 100%; 
+        }
+        .btn-success { background: #2ecc71; margin-top: 20px; }
+        .btn-add { background: #ecf0f1; color: #2c3e50; border: 1px dashed #bdc3c7; margin-top: 10px; }
+        .btn-clear { background: #fdfdfd; color: #e74c3c; font-size: 12px; padding: 8px; margin-top: 30px; border: 1px solid #ffe5e5; }
+        .remove-btn { 
+            position: absolute; top: 15px; right: 15px; background: #ffe5e5; color: #e74c3c; 
+            width: auto; padding: 5px 10px; font-size: 12px; 
+        }
+        .results { margin-top: 25px; }
+        .result-item, .debt-item { 
+            background: #f8f9fa; padding: 15px; border-radius: 8px; margin-bottom: 12px; 
+            border: 1px solid #e4e6eb; display: flex; flex-direction: column; gap: 10px;
+        }
+        .share-btn { background: #9b59b6; margin: 0; }
+        
+        /* ŠTÍTKY DLUHŮ */
+        .badge { display: inline-block; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; color: white; }
+        .badge-unpaid { background: #e74c3c; }
+        .badge-paid { background: #2ecc71; }
+        .debt-info { font-size: 14px; color: #7f8c8d; margin-top: 5px; }
+        .pay-btn { background: #2ecc71; margin: 0; padding: 10px; font-size: 14px; }
+        .del-btn { background: #ecf0f1; color: #7f8c8d; margin: 0; padding: 10px; font-size: 14px; }
+
+        @media (min-width: 480px) {
+            .result-item, .debt-item { flex-direction: row; justify-content: space-between; align-items: center; }
+            .share-btn, .debt-actions button { width: auto; }
+            .debt-actions { display: flex; gap: 10px; }
+        }
+    </style>
+</head>
+<body onload="initApp()">
+
+<div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('calc')" id="btn-calc">Kalkulačka</button>
+    <button class="tab-btn" onclick="switchTab('debts')" id="btn-debts">Dluhy <span id="debt-count"></span></button>
+</div>
+
+<div class="container">
+    
+    <div id="tab-calc" class="tab-content active">
+        <h1>🍕 Obědová kalkulačka</h1>
+        
+        <div class="form-group">
+            <label for="iban">Tvůj bankovní účet (IBAN):</label>
+            <input type="text" id="iban" placeholder="Zadej svůj IBAN..." oninput="saveData()">
+        </div>
+
+        <div class="form-group" style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <div style="flex: 1; min-width: 30%;">
+                <label>Sleva jídlo (%):</label>
+                <input type="number" id="discount" value="0" min="0" max="100" oninput="saveData()">
+            </div>
+            <div style="flex: 1; min-width: 30%;">
+                <label>Doprava (Kč):</label>
+                <input type="number" id="delivery" value="0" oninput="saveData()">
+            </div>
+            <div style="flex: 1; min-width: 30%;">
+                <label>Dýško (Kč):</label>
+                <input type="number" id="service" value="0" oninput="saveData()">
+            </div>
+        </div>
+
+        <hr style="border: none; border-top: 1px solid #e4e6eb; margin: 20px 0;">
+        
+        <h3>Kolegové</h3>
+        <div id="colleagues-list"></div>
+        <button class="btn-add" onclick="addColleague()">+ Přidat kolegu</button>
+        <button class="btn-success" onclick="calculate()">💰 Spočítat</button>
+
+        <div class="results" id="results"></div>
+        <button class="btn-clear" onclick="clearAllData()">⚠️ Smazat vše a resetovat</button>
+    </div>
+
+    <div id="tab-debts" class="tab-content">
+        <h1>💸 Přehled dluhů</h1>
+        <p style="font-size: 14px; color: #7f8c8d; text-align: center;">Při kliknutí na "Sdílet" v kalkulačce se sem platba automaticky zapíše. Uhrazené platby samy zmizí po 24 hodinách.</p>
+        <div id="debts-list"></div>
+    </div>
+
+</div>
+
+<script>
+    // --- NAVIGACE ---
+    function switchTab(tabId) {
+        document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+        
+        document.getElementById(`tab-${tabId}`).classList.add('active');
+        document.getElementById(`btn-${tabId}`).classList.add('active');
+        
+        if(tabId === 'debts') renderDebts();
+    }
+
+    // --- FUNKCE PRO SKLOŇOVÁNÍ ---
+    function ziskejOsloveni(jmeno) {
+        if (!jmeno) return "Kolego";
+        const dily = jmeno.trim().split(' ');
+        const prvniJmeno = dily[0];
+        const zbytek = dily.length > 1 ? ' ' + dily.slice(1).join(' ') : '';
+        let j = prvniJmeno.toLowerCase();
+        let osloveni = prvniJmeno;
+        if (j === 'pavel') osloveni = 'Pavle';
+        else if (j === 'karel') osloveni = 'Karle';
+        else if (j === 'petr') osloveni = 'Petře';
+        else if (j.endsWith('a')) osloveni = prvniJmeno.slice(0, -1) + 'o';
+        else if (j.endsWith('ek')) osloveni = prvniJmeno.slice(0, -2) + 'ku';
+        else if (['e', 'i', 'í', 'y', 'ý', 'u', 'ú', 'ů', 'o', 'ó'].includes(j.slice(-1))) osloveni = prvniJmeno;
+        else if (['š', 'č', 'ř', 'ž', 'j', 'ň', 'c'].includes(j.slice(-1))) osloveni = prvniJmeno + 'i';
+        else if (j.endsWith('ch') || j.endsWith('k')) osloveni = prvniJmeno + 'u';
+        else osloveni = prvniJmeno + 'e';
+
+        if (prvniJmeno.charAt(0) !== prvniJmeno.charAt(0).toLowerCase()) {
+            osloveni = osloveni.charAt(0).toUpperCase() + osloveni.slice(1);
+        }
+        return osloveni + zbytek;
+    }
+
+    // --- PAMĚŤ A DLUHY ---
+    let debts = [];
+
+    function initApp() {
+        loadSavedData();
+        loadDebts();
+    }
+
+    function loadDebts() {
+        const savedDebts = localStorage.getItem('lunch_debts');
+        if (savedDebts) debts = JSON.parse(savedDebts);
+        cleanupOldDebts();
+        updateDebtCounter();
+    }
+
+    function saveDebts() {
+        localStorage.setItem('lunch_debts', JSON.stringify(debts));
+        updateDebtCounter();
+        renderDebts();
+    }
+
+    // Automatické mazání dluhů starších než 24h od zaplacení
+    function cleanupOldDebts() {
+        const now = Date.now();
+        debts = debts.filter(debt => {
+            if (debt.status === 'paid' && debt.paidAt) {
+                const hoursPassed = (now - debt.paidAt) / (1000 * 60 * 60);
+                return hoursPassed < 24; // Ponechá jen ty, co jsou zaplacené méně než 24h
+            }
+            return true; // Nezaplacené nechá vždy
+        });
+        saveDebts();
+    }
+
+    function updateDebtCounter() {
+        const unpaidCount = debts.filter(d => d.status === 'unpaid').length;
+        const counterEl = document.getElementById('debt-count');
+        counterEl.innerHTML = unpaidCount > 0 ? `(<span style="color:#e74c3c">${unpaidCount}</span>)` : '';
+    }
+
+    // Generování Variabilního Symbolu (MěsícDen + 4 náhodná čísla)
+    function generateVS() {
+        const d = new Date();
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        const random = Math.floor(1000 + Math.random() * 9000);
+        return `${mm}${dd}${random}`;
+    }
+
+    function recordDebt(name, amount, vs) {
+        debts.push({
+            id: Date.now().toString(),
+            name: name,
+            amount: amount,
+            vs: vs,
+            date: new Date().toLocaleDateString('cs-CZ'),
+            status: 'unpaid',
+            paidAt: null
+        });
+        saveDebts();
+    }
+
+    function markAsPaid(id) {
+        const debt = debts.find(d => d.id === id);
+        if (debt) {
+            debt.status = 'paid';
+            debt.paidAt = Date.now();
+            saveDebts();
+        }
+    }
+
+    function deleteDebt(id) {
+        if(confirm("Opravdu chceš tento záznam smazat?")) {
+            debts = debts.filter(d => d.id !== id);
+            saveDebts();
+        }
+    }
+
+    function renderDebts() {
+        const list = document.getElementById('debts-list');
+        if (debts.length === 0) {
+            list.innerHTML = '<p style="text-align:center; color:#7f8c8d; padding: 20px;">Zatím zde nejsou žádné dluhy.</p>';
+            return;
+        }
+
+        // Seřadit: Nezaplacené nahoru, zaplacené dolů
+        const sortedDebts = [...debts].sort((a, b) => (a.status === 'unpaid' ? -1 : 1));
+
+        list.innerHTML = '';
+        sortedDebts.forEach(debt => {
+            const isPaid = debt.status === 'paid';
+            const badgeClass = isPaid ? 'badge-paid' : 'badge-unpaid';
+            const badgeText = isPaid ? 'Uhrazeno' : 'Nezaplaceno';
+            
+            list.innerHTML += `
+                <div class="debt-item" style="opacity: ${isPaid ? '0.7' : '1'}">
+                    <div>
+                        <strong>${debt.name}</strong> – ${debt.amount} Kč<br>
+                        <span class="badge ${badgeClass}">${badgeText}</span>
+                        <div class="debt-info">VS: ${debt.vs} | Sdíleno: ${debt.date}</div>
+                    </div>
+                    <div class="debt-actions">
+                        ${!isPaid ? `<button class="pay-btn" onclick="markAsPaid('${debt.id}')">✔️ Zaplaceno</button>` : ''}
+                        <button class="del-btn" onclick="deleteDebt('${debt.id}')">🗑️ Smazat</button>
+                    </div>
+                </div>
+            `;
+        });
+    }
+
+    // --- FORMULÁŘ DATA ---
+    function saveData() {
+        const iban = document.getElementById('iban').value;
+        const discount = document.getElementById('discount').value;
+        const delivery = document.getElementById('delivery').value;
+        const service = document.getElementById('service').value;
+        
+        const colleagues = [];
+        document.querySelectorAll('.colleague').forEach(div => {
+            colleagues.push({
+                name: div.querySelector('.c-name').value,
+                price: div.querySelector('.c-price').value
+            });
+        });
+
+        localStorage.setItem('lunch_data', JSON.stringify({ iban, discount, delivery, service, colleagues }));
+    }
+
+    function loadSavedData() {
+        const saved = localStorage.getItem('lunch_data');
+        if (!saved) { addColleague(); return; }
+
+        const data = JSON.parse(saved);
+        document.getElementById('iban').value = data.iban || "CZ7130300000001607292016";
+        document.getElementById('discount').value = data.discount || 0;
+        document.getElementById('delivery').value = data.delivery || 0;
+        document.getElementById('service').value = data.service || 0;
+
+        if (data.colleagues && data.colleagues.length > 0) {
+            data.colleagues.forEach(c => addColleague(c.name, c.price));
+        } else { addColleague(); }
+    }
+
+    function clearAllData() {
+        if(confirm("Smazat pouze lidi z kalkulačky? (Tvé dluhy zůstanou nedotčeny)")) {
+            localStorage.removeItem('lunch_data');
+            location.reload();
+        }
+    }
+
+    // --- LOGIKA KALKULAČKY ---
+    function addColleague(name = '', price = '') {
+        const div = document.createElement('div');
+        div.className = 'colleague';
+        div.innerHTML = `
+            <button class="remove-btn" onclick="this.parentElement.remove(); saveData();">Odstranit</button>
+            <div class="form-group">
+                <label>Jméno:</label>
+                <input type="text" class="c-name" value="${name}" placeholder="Např. Petr" oninput="saveData()">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+                <label>Cena jídla (Kč):</label>
+                <input type="number" class="c-price" value="${price}" placeholder="0" oninput="saveData()">
+            </div>
+        `;
+        document.getElementById('colleagues-list').appendChild(div);
+        saveData();
+    }
+
+    function calculate() {
+        const iban = document.getElementById('iban').value.replace(/\s+/g, '');
+        const discountPerc = parseFloat(document.getElementById('discount').value) || 0;
+        const delivery = parseFloat(document.getElementById('delivery').value) || 0;
+        const service = parseFloat(document.getElementById('service').value) || 0;
+        const colleagues = document.querySelectorAll('.colleague');
+        const resultsDiv = document.getElementById('results');
+        
+        if (!iban) { alert("Doplň IBAN!"); return; }
+
+        resultsDiv.innerHTML = '<h3>Výsledky:</h3>';
+        const totalPeople = colleagues.length + 1;
+        const feePerPerson = (delivery + service) / totalPeople;
+        const discountMultiplier = Math.max(0, 1 - (discountPerc / 100));
+
+        colleagues.forEach(col => {
+            const name = col.querySelector('.c-name').value || "Kolega";
+            const originalPrice = parseFloat(col.querySelector('.c-price').value) || 0;
+            const discountedPrice = originalPrice * discountMultiplier;
+            const totalToPay = Math.round(discountedPrice + feePerPerson);
+            const vs = generateVS();
+
+            const item = document.createElement('div');
+            item.className = 'result-item';
+            item.innerHTML = `
+                <div>
+                    <strong>${name}</strong>: ${totalToPay} Kč<br>
+                    <small style="color:gray">(VS: ${vs} | podíl poplatků: ${feePerPerson.toFixed(0)} Kč)</small>
+                </div>
+                <button class="share-btn" onclick="sharePayment('${name}', ${totalToPay}, '${iban}', '${vs}')">🔗 Sdílet a evidovat</button>
+            `;
+            resultsDiv.appendChild(item);
+        });
+
+        resultsDiv.innerHTML += `
+            <div style="background: #e8f8f5; padding: 15px; border-radius: 8px; text-align: center; margin-top: 15px; border: 1px solid #a3e4d7;">
+                <strong>Tvůj podíl na poplatcích:</strong><br> 
+                <span style="font-size: 20px; color: #1abc9c; font-weight: bold;">${feePerPerson.toFixed(0)} Kč</span>
+            </div>`;
+    }
+
+    async function sharePayment(name, amount, iban, vs) {
+        // Přidán Variabilní symbol do formátu SPAYD
+        const spayd = `SPD*1.0*ACC:${iban}*AM:${amount}.00*CC:CZK*VS:${vs}*MSG:Obed`;
+        
+        const osloveni = ziskejOsloveni(name);
+        const text = `Čau ${osloveni}, za oběd to dělá ${amount} Kč. QR kód v příloze, nebo účet: ${iban} (VS: ${vs})`;
+
+        try {
+            const qr = new QRious({ value: spayd, size: 350 });
+            const blob = await (await fetch(qr.toDataURL('image/png'))).blob();
+            const file = new File([blob], `platba_${name}.png`, { type: 'image/png' });
+
+            // Pokud je sdílení úspěšné (nebo se aspoň otevře menu), zaznamenáme dluh
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                await navigator.share({ text: text, files: [file] });
+                recordDebt(name, amount, vs);
+                alert(`Dluh za osobu ${name} byl zapsán do záložky Dluhy!`);
+                updateDebtCounter();
+            } else {
+                alert("Sdílení obrázku není podporováno na tomto prohlížeči.");
+            }
+        } catch (error) {
+            console.error("Chyba při sdílení:", error);
+            // Kdyby uživatel zrušil sdílení křížkem, nezapíšeme to
+        }
+    }
+</script>
+
+</body>
+</html>
